@@ -161,7 +161,7 @@ function CollegeAutocomplete({ value, onChange, onCommit, suggestions, placehold
 
 const SAVED_KEY = 'namma_saved_colleges';
 const PROFILES_KEY = 'namma_saved_profiles';
-const makeId = (item) => `${item.year}-${item.stream}-${item.round}-${item.serialNo}-${item.category}`;
+const makeId = (item) => `${item.year}-${item.stream}-${item.round}-${item.serialNo}-${item.collegeCode}-${item.rank}-${item.category}`;
 
 // ── LocalStorage keys for persisted user inputs ──────────────────────────────
 const LS_PREDICTOR = 'namma_predictor_state';
@@ -371,7 +371,7 @@ const formatFeesPdf = (fees) =>
 const formatCategory = (category) => (category === 'UNKNOWN' ? 'Category not recorded' : category);
 
 const OPTIONS_KEY = 'namma_option_entries';
-const makeOptionId = (item) => `${item.year}-${item.stream}-${item.round}-${item.serialNo}-${item.category}`;
+const makeOptionId = (item) => `${item.year}-${item.stream}-${item.round}-${item.serialNo}-${item.collegeCode}-${item.rank}-${item.category}`;
 
 function RankSparkline({ points }) {
   if (!points || points.length < 2) return null;

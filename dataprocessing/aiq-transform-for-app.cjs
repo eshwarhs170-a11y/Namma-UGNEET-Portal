@@ -134,7 +134,7 @@ function cleanCollegeName(name) {
   // The actual college name typically starts after a known quota prefix pattern or after the last cluster of dashes.
   
   // Remove leading "- " sequences
-  cleaned = cleaned.replace(/^[\s\-]+/, '');
+  cleaned = cleaned.replace(/^[\s-]+/, '');
   
   // Remove "Did not fill up fresh choices." and similar remarks
   cleaned = cleaned.replace(/Did not fill up fresh choices\.\s*/gi, '');
@@ -147,7 +147,7 @@ function cleanCollegeName(name) {
   
   // Remove standalone numbers (rank numbers, serial numbers) that appear before the quota/institution name
   // Pattern: sequences of just digits surrounded by spaces or dashes
-  cleaned = cleaned.replace(/^[\s\d\-]+/, '');
+  cleaned = cleaned.replace(/^[\s\d-]+/, '');
   
   // Now the name might start with a quota prefix like "All India Quota Govt Aided" or 
   // "Central Universites / National Institutions" followed by the actual college name.
@@ -182,7 +182,7 @@ function cleanCollegeName(name) {
     // Garbled PDF artifacts: "(Ja mia)Quot a", "(A MU)Quot a"
     /^\([A-Za-z\s]+\)Quot\s*a\s+/i,
     /^\([A-Za-z\s]+\)Self\s+finance[^)]*\s*/i,
-    /^\([A-Za-z\s\-]+\)\s*/i,
+    /^\([A-Za-z\s-]+\)\s*/i,
     /^\(A MU\)Quot\s*a\s*/i,
     /^\(Ja mia\)Quot\s*a\s*/i,
     /^\(G ovt Aided\)\s*/i,
@@ -249,7 +249,7 @@ function transform() {
     if (/nursing/i.test(name)) return true; // remove nursing colleges
     if (/\bsno\b.*\brank\b/i.test(name)) return true; // header row
     if (/^\d*\.\d+\s/i.test(name)) return true; // decimal rank prefix like "1.02 Open Seat..." or ".02 Open..."
-    if (/^[\d\s.\-]+$/i.test(name)) return true; // pure numbers/dashes
+    if (/^[\d\s.-]+$/i.test(name)) return true; // pure numbers/dashes
     if (/^Open Seat Quota\s/i.test(name)) return true; // quota leaked into name
     if (/^NonResident\s/i.test(name)) return true; // quota leaked into name
     if (/^Non-Resident\s/i.test(name)) return true; // quota leaked into name

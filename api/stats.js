@@ -11,7 +11,12 @@ import { connectToDatabase } from './lib/db.js';
 
 export default async function handler(req, res) {
   // CORS headers
-  const allowedOrigins = ['https://namma-ugneet-portal.vercel.app', 'http://localhost:5173', 'http://localhost:3000'];
+  const allowedOrigins = [
+    'https://namma-ugneet-portal.vercel.app',
+    'http://localhost:8080', // vite.config.js dev server
+    'http://localhost:5173',
+    'http://localhost:3000',
+  ];
   const origin = req.headers.origin;
   if (allowedOrigins.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -40,8 +45,6 @@ export default async function handler(req, res) {
 
     // Cache the stats for 10 seconds to force a cache bust
     res.setHeader('Cache-Control', 's-maxage=10, stale-while-revalidate=60');
-
-    const streams = ['MEDICAL', 'DENTAL', 'AYUSH'];
 
     // Fetch distinct values for dropdowns in parallel
     const [years, allStreams, categories, rounds, quotas, colleges, totalRecords,

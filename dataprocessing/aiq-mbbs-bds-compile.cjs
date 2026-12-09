@@ -62,7 +62,7 @@ function splitIntoRows(text) {
   const anchorMatch = text.match(HEADER_ANCHOR);
   const searchFrom = anchorMatch ? anchorMatch.index + anchorMatch[0].length : 0;
 
-  const firstRowPattern = /(\d+)\s+(?=(-\s|(?=[A-Za-z])[a-zA-Z\/\s]{0,40}?(?:Quota|Institutions?|Indian|India|Employee|Self)\b))/i;
+  const firstRowPattern = /(\d+)\s+(?=(-\s|(?=[A-Za-z])[a-zA-Z/\s]{0,40}?(?:Quota|Institutions?|Indian|India|Employee|Self)\b))/i;
   const remainder = text.slice(searchFrom);
   const firstMatch = remainder.match(firstRowPattern);
   if (!firstMatch) return [];
@@ -72,8 +72,7 @@ function splitIntoRows(text) {
   remarkScan.lastIndex = startIdx;
 
   const boundaries = [startIdx];
-  let m;
-  while ((m = remarkScan.exec(text)) !== null) {
+  while (remarkScan.exec(text) !== null) {
     const afterRemarkIdx = remarkScan.lastIndex;
     const peek = text.slice(afterRemarkIdx, afterRemarkIdx + 80);
     const footerMatch = peek.match(/^\s*(?:Page No\.\s*\d+\s+[\d-]+\s+[\d:]+\s*(?:AM|PM)?)?\s*/i);
@@ -123,7 +122,7 @@ function parseRealBlock(text, isFinalBlock) {
   }
 
   if (quota === null) {
-    const quotaSplit = beforeCourse.match(/^[\d\s.\-]*([A-Za-z()\/\s]*?(?:Quota|Institutions?|Indian|India(?!\s+Institute)))\s+([\s\S]*)$/);
+    const quotaSplit = beforeCourse.match(/^[\d\s.-]*([A-Za-z()/\s]*?(?:Quota|Institutions?|Indian|India(?!\s+Institute)))\s+([\s\S]*)$/);
     if (quotaSplit) {
       quota = quotaSplit[1];
       institute = quotaSplit[2];
@@ -135,7 +134,6 @@ function parseRealBlock(text, isFinalBlock) {
 
   let allottedCategory = null;
   let candidateCategory = null;
-  let optionNo = null;
 
   if (isFinalBlock) {
     const tokens = afterCourse.split(/\s+/);
@@ -143,7 +141,6 @@ function parseRealBlock(text, isFinalBlock) {
     candidateCategory = tokens[1] || null;
     let remainderStart = 2;
     if (tokens[2] && /^\d+$/.test(tokens[2])) {
-      optionNo = tokens[2];
       remainderStart = 3;
     }
     afterCourse = tokens.slice(remainderStart).join(' ');

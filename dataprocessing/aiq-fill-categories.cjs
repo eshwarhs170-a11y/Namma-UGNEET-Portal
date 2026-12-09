@@ -6,8 +6,6 @@ const MAP_OUTPUT = path.join(__dirname, 'aiq_staging_output', 'aiq_category_map.
 
 const categoryMap = fs.existsSync(MAP_OUTPUT) ? JSON.parse(fs.readFileSync(MAP_OUTPUT, 'utf8')) : {};
 
-const regex = /\b(MBBS|BDS|B\.?\s*Sc\.?(?:\s+Nursing)?)\s+([A-Za-z]+(?:\s+PwD)?)\s+([A-Za-z]+(?:\s+PwD)?)\s+(?:\d+\s+)?(Allotted|Fresh Allotted|Upgraded)/;
-
 const years = ['2024', '2025', '2026'];
 const files = ['aiq_r1.txt', 'aiq_r2.txt', 'aiq_r3.txt', 'aiq_stray.txt'];
 

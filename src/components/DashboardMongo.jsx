@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { 
-  Search, Target, Info, AlertTriangle, Lock, Unlock, ScrollText, Mail, 
+  Search, Target, Info, AlertTriangle, Lock, ScrollText, Mail, 
   Star, Trash2, FileText, MessageCircle, School, User, PenTool, Lightbulb, 
   Coffee, RefreshCw, Frown, Circle, BarChart3, Check, X,
   Sun, Moon, Home, Download, Landmark, Globe, Wallet, ExternalLink,
@@ -364,10 +364,6 @@ const getCategoryMeaning = (code) => {
 const formatFees = (fees) =>
   fees === null || fees === undefined ? 'Not available' : `₹${fees.toLocaleString('en-IN')}`;
 
-// jsPDF helvetica doesn't support ₹, so we use Rs. instead for PDF exports to avoid garbled characters
-const formatFeesPdf = (fees) =>
-  fees === null || fees === undefined ? '—' : `Rs. ${fees.toLocaleString('en-IN')}`;
-
 const formatCategory = (category) => (category === 'UNKNOWN' ? 'Category not recorded' : category);
 
 const OPTIONS_KEY = 'namma_option_entries';
@@ -656,7 +652,7 @@ export default function Dashboard() {
             cleaned = cleaned.replace(/\s*\(Note\s*:.*?\)/gi, '');
             cleaned = cleaned.replace(/^\d+\s*[-\s]+/g, '');
             cleaned = cleaned.replace(/^[\s\-,.]+/, '');
-            cleaned = cleaned.replace(/^\([A-Za-z\s\-\.]+\)\s*(Quot\s*a\s*)?/i, '');
+            cleaned = cleaned.replace(/^\([A-Za-z\s.-]+\)\s*(Quot\s*a\s*)?/i, '');
             const qps = [
               /^All India Quota Govt(?:ernment)?\s+Aided\s+/i,
               /^All India Quota Govt(?:ernment)?\s+/i,
@@ -853,7 +849,7 @@ export default function Dashboard() {
     cleaned = cleaned.replace(/\s*\(Note\s*:.*?\)/gi, '');
 
     // Remove Page No. and header leak patterns
-    cleaned = cleaned.replace(/^Page\s+No\.\s*\d+[\s\S]*?(?:AM|PM)\s*[\d\s\-]+(?:Management[\w\s\/]*Quota|Deemed[\w\s\/]*Quota|All\s+India[\w\s]*Quota)?\s*/i, '');
+    cleaned = cleaned.replace(/^Page\s+No\.\s*\d+[\s\S]*?(?:AM|PM)\s*[\d\s-]+(?:Management[\w\s/]*Quota|Deemed[\w\s/]*Quota|All\s+India[\w\s]*Quota)?\s*/i, '');
     cleaned = cleaned.replace(/^.*?Pharmacy\s+B\.?Pharm\s+Not\s+Reported\s+(?:All\s+India\s+Quota\s+Government\s+)?/i, '');
 
     // Remove common garbage prefixes from PDF parsing artifacts
@@ -874,8 +870,8 @@ export default function Dashboard() {
     cleaned = cleaned.replace(/^[\s\-,.]+/, '');
 
     // Remove garbled bracket prefixes like "(G ovt Aided)", "(Govt Aided)", "(A MU)Quota"
-    cleaned = cleaned.replace(/^\([A-Za-z\s\-\.]+\)\s*(Quot\s*a\s*)?/i, '');
-    cleaned = cleaned.replace(/^\([A-Za-z\s\-\.]+\)\s*Self\s+finance[^)]*\s*/i, '');
+    cleaned = cleaned.replace(/^\([A-Za-z\s.-]+\)\s*(Quot\s*a\s*)?/i, '');
+    cleaned = cleaned.replace(/^\([A-Za-z\s.-]+\)\s*Self\s+finance[^)]*\s*/i, '');
 
     const quotaPatterns = [
       /^All India Quota Govt(?:ernment)?\s+Aided\s+/i,
@@ -942,7 +938,7 @@ export default function Dashboard() {
     if (/counselling seats allotment/i.test(name)) return true;
     if (/neet-ug counselling/i.test(name)) return true;
     if (/\bsno\b.*\brank\b/i.test(name)) return true;
-    if (/^[\d\s.\-]+$/.test(name)) return true; // pure numbers/dashes
+    if (/^[\d\s.-]+$/.test(name)) return true; // pure numbers/dashes
     if (/^\d+\s*[-–]+/.test(name)) return true;  // starts with number then dashes like "1040567 - - -"
     if (/^[^a-zA-Z(]/.test(name)) return true;   // doesn't start with a letter or bracket
     if (/^(Maharashtra|Rushikonda|Wardha|Visakhapatnam)/i.test(name)) return true; // address fragments
@@ -1558,7 +1554,7 @@ export default function Dashboard() {
            map.get(item.collegeCode).push(item);
          });
          
-         const results = Array.from(map.entries()).map(([code, history]) => {
+         const results = Array.from(map.entries()).map(([, history]) => {
            const closest = history.reduce((prev, curr) => Math.abs(curr.rank - rankNum) < Math.abs(prev.rank - rankNum) ? curr : prev);
            const diff = closest.rank - rankNum;
            return {
@@ -1657,18 +1653,6 @@ export default function Dashboard() {
     const otherYearSameRound = entries.filter((e) => e.round === item.round && e.year !== item.year);
     return { roundsThisYear, otherYearSameRound };
   }, [trendIndex]);
-
-  const collegeCodeIndex = useMemo(() => {
-    const map = {};
-    apiData.forEach((item) => {
-      const key = `${item.stream}|${item.collegeCode}`;
-      if (!map[key]) map[key] = [];
-      map[key].push(item);
-    });
-    return map;
-  }, [apiData]);
-
-  const getCollegeRecords = (stream, collegeCode) => collegeCodeIndex[`${stream}|${collegeCode}`] || [];
 
   const shareOnWhatsApp = (text) => {
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -1939,41 +1923,6 @@ export default function Dashboard() {
           <p style={{ color: '#475569', fontSize: '0.75rem', margin: '1.5rem 0 0 0' }}>Counted once per device ever</p>
         </div>
 
-        <div style={{
-          zIndex: 1,
-          background: 'rgba(15,23,42,0.85)',
-          border: '1px solid rgba(99,102,241,0.25)',
-          borderRadius: '16px',
-          padding: '2rem',
-          width: '100%',
-          maxWidth: 600,
-          backdropFilter: 'blur(20px)',
-          boxShadow: '0 10px 30px rgba(0,0,0,0.3)',
-        }}>
-          <p style={{ color: '#94a3b8', fontSize: '0.75rem', marginBottom: '1.5rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.1em', textAlign: 'center' }}>LocalStorage snapshot</p>
-          
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', fontSize: '0.9rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '0.5rem' }}>
-              <span style={{ color: '#94a3b8' }}>Predictor saved:</span> <strong style={{ color: '#818cf8' }}>{localStorage.getItem('namma_predictor_state') ? <Check className="lucide-icon" size={16} /> : '–'}</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '0.5rem' }}>
-              <span style={{ color: '#94a3b8' }}>Explore saved:</span> <strong style={{ color: '#818cf8' }}>{localStorage.getItem('namma_explore_state') ? <Check className="lucide-icon" size={16} /> : '–'}</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '0.5rem' }}>
-              <span style={{ color: '#94a3b8' }}>Saved colleges:</span> <strong style={{ color: '#818cf8' }}>{JSON.parse(localStorage.getItem('namma_saved_colleges') || '[]').length}</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '0.5rem' }}>
-              <span style={{ color: '#94a3b8' }}>Profiles saved:</span> <strong style={{ color: '#818cf8' }}>{JSON.parse(localStorage.getItem('namma_saved_profiles') || '[]').length}</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '0.5rem' }}>
-              <span style={{ color: '#94a3b8' }}>Option entries:</span> <strong style={{ color: '#818cf8' }}>{JSON.parse(localStorage.getItem('namma_option_entries') || '[]').length}</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '0.5rem' }}>
-              <span style={{ color: '#94a3b8' }}>Last ping date:</span> <strong style={{ color: '#818cf8' }}>{localStorage.getItem('namma_last_ping_day') || '–'}</strong>
-            </div>
-          </div>
-        </div>
-
         <button
           onClick={() => { window.location.hash = 'home'; }}
           style={{
@@ -2129,9 +2078,7 @@ export default function Dashboard() {
 
               const courseTypes = Array.from(new Set(yearRecords.map((r) => r.courseDetails))).sort();
 
-              // Find the latest round available for this year
               const allRounds = Array.from(new Set(yearRecords.map(r => r.round))).sort();
-              const latestRound = allRounds.length ? allRounds[allRounds.length - 1] : null;
 
               const courseSummaries = courseTypes.map(course => {
                 const courseRecords = yearRecords.filter(r => r.courseDetails === course);

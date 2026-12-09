@@ -21,7 +21,7 @@ function robustCleanCollegeName(name) {
   let cleaned = name.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
 
   // Strip page headers like "Page No. 279 22-10-2026 10:19:52 AM 3844 435910 - - - - - - - -"
-  cleaned = cleaned.replace(/^Page\s+No\.\s*\d+[\s\S]*?(?:AM|PM)\s*[\d\s\-]+(?:Management[\w\s\/]*Quota|Deemed[\w\s\/]*Quota|All\s+India[\w\s]*Quota)?\s*/i, '');
+  cleaned = cleaned.replace(/^Page\s+No\.\s*\d+[\s\S]*?(?:AM|PM)\s*[\d\s-]+(?:Management[\w\s/]*Quota|Deemed[\w\s/]*Quota|All\s+India[\w\s]*Quota)?\s*/i, '');
 
   // Strip multi-college / pharmacy leak: "Institute of Teaching & Research in Ayurved Pharmacy B.Pharm Not Reported All India Quota Government "
   cleaned = cleaned.replace(/^.*?Pharmacy\s+B\.?Pharm\s+Not\s+Reported\s+(?:All\s+India\s+Quota\s+Government\s+)?/i, '');
@@ -30,7 +30,7 @@ function robustCleanCollegeName(name) {
   cleaned = cleaned.replace(/^(?:Did\s+not\s+(?:fill\s+up\s+fresh\s+choices|opt\s+for\s+Upgradat\w*\s*(?:on)?)|No\s+Upgradat\w*\s*(?:on)?|Not\s+Reported|Not\s+Allotted|Seat\s+Surrendered|Reported|Upgraded|Fresh\s+Allotted[^(]*(\([^)]*\))?)\.?\s*/gi, '');
 
   // Strip leading standalone numbers and dashes
-  cleaned = cleaned.replace(/^[\s\d\-]+/, '');
+  cleaned = cleaned.replace(/^[\s\d-]+/, '');
 
   // Strip leading quota prefixes (including kerning spaces and 'Quota Government')
   const quotaPrefixes = [

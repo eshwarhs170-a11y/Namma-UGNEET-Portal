@@ -10,9 +10,32 @@ function getTodayStr() {
   return new Date().toISOString().slice(0, 10); // "YYYY-MM-DD"
 }
 
+// Built once per warm serverless instance, not on every request. The unique
+// index guarantees one document per hashed IP per day, even if a device clears
+// its localStorage. createIndex is idempotent, so this is safe to call per
+// instance and concurrently.
+let indexPromise;
+function ensureVisitIndex(collection) {
+  if (!indexPromise) {
+    indexPromise = collection.createIndex({ hash: 1, date: 1 }, { unique: true }).catch(err => {
+      // Code 11000: legacy duplicates prevent the index. Skip it permanently
+      // and rely on the filter-based upsert for deduplication instead.
+      indexPromise = err.code === 11000 ? Promise.resolve(null) : null;
+      if (err.code !== 11000) throw err;
+    });
+  }
+  return indexPromise;
+}
+
 export default async function handler(req, res) {
-  // CORS headers
-  const allowedOrigins = ['https://namma-ugneet-portal.vercel.app', 'http://localhost:5173', 'http://localhost:3000'];
+  // CORS headers — the API handlers are the single source of truth now
+  // (vercel.json no longer duplicates these for /api/*).
+  const allowedOrigins = [
+    'https://namma-ugneet-portal.vercel.app',
+    'http://localhost:8080', // vite.config.js dev server
+    'http://localhost:5173',
+    'http://localhost:3000',
+  ];
   const origin = req.headers.origin;
   if (allowedOrigins.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -21,6 +44,7 @@ export default async function handler(req, res) {
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -30,44 +54,33 @@ export default async function handler(req, res) {
     const { db } = await connectToDatabase();
     const visitsCollection = db.collection('visits');
 
-    // Note: Indexes are created once at DB setup, not on every request.
-    // If running fresh, create them manually in Atlas or via a one-time script.
-
     const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown';
     const today = getTodayStr();
 
     if (req.method === 'POST') {
       const hash = hashIp(clientIp);
-      
-      try {
-        // Attempt to insert. If hash already exists, it throws a duplicate key error
-        // which means the user already visited today. We just ignore it safely.
-        await visitsCollection.insertOne({
-          hash,
-          date: today,
-          createdAt: new Date()
-        });
-      } catch (insertError) {
-        // 11000 is MongoDB duplicate key error code
-        if (insertError.code !== 11000) {
-          throw insertError;
-        }
-      }
+
+      await ensureVisitIndex(visitsCollection);
+
+      await visitsCollection.updateOne(
+        { hash, date: today },
+        { $setOnInsert: { hash, date: today, createdAt: new Date() } },
+        { upsert: true }
+      );
 
       return res.status(200).json({ success: true });
     }
 
     if (req.method === 'GET') {
-      // Calculate total visits and today's visits
-      const [total, todayCount] = await Promise.all([
-        visitsCollection.estimatedDocumentCount(), // super fast metadata count
-        visitsCollection.countDocuments({ date: today })
+      // distinct() stays accurate even if legacy duplicate rows exist.
+      const [hashes, todayCount] = await Promise.all([
+        visitsCollection.distinct('hash'),
+        visitsCollection.countDocuments({ date: today }),
       ]);
 
-      // Return formatted counts
       return res.status(200).json({
-        total,
-        today: todayCount
+        total: hashes.length,
+        today: todayCount,
       });
     }
 

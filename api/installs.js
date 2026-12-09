@@ -6,9 +6,29 @@ function hashIp(ip) {
   return crypto.createHash('md5').update(ip).digest('hex');
 }
 
+// Created once per warm serverless instance instead of on every request.
+let indexPromise;
+function ensureInstallIndex(collection) {
+  if (!indexPromise) {
+    indexPromise = collection.createIndex({ hash: 1 }, { unique: true }).catch(err => {
+      // Code 11000: legacy duplicates prevent the index. Skip it permanently
+      // and rely on the filter-based upsert for deduplication instead.
+      indexPromise = err.code === 11000 ? Promise.resolve(null) : null;
+      if (err.code !== 11000) throw err;
+    });
+  }
+  return indexPromise;
+}
+
 export default async function handler(req, res) {
-  // CORS headers
-  const allowedOrigins = ['https://namma-ugneet-portal.vercel.app', 'http://localhost:5173', 'http://localhost:3000'];
+  // CORS headers — the API handlers are the single source of truth now
+  // (vercel.json no longer duplicates these for /api/*).
+  const allowedOrigins = [
+    'https://namma-ugneet-portal.vercel.app',
+    'http://localhost:8080', // vite.config.js dev server
+    'http://localhost:5173',
+    'http://localhost:3000',
+  ];
   const origin = req.headers.origin;
   if (allowedOrigins.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -17,6 +37,7 @@ export default async function handler(req, res) {
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -26,24 +47,18 @@ export default async function handler(req, res) {
     const { db } = await connectToDatabase();
     const installsCollection = db.collection('installs');
 
-    // Ensure unique index on hash to prevent duplicate entries
-    await installsCollection.createIndex({ hash: 1 }, { unique: true });
-
     const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown';
 
     if (req.method === 'POST') {
       const hash = hashIp(clientIp);
-      
-      try {
-        await installsCollection.insertOne({
-          hash,
-          createdAt: new Date()
-        });
-      } catch (insertError) {
-        if (insertError.code !== 11000) {
-          throw insertError;
-        }
-      }
+
+      await ensureInstallIndex(installsCollection);
+
+      await installsCollection.updateOne(
+        { hash },
+        { $setOnInsert: { hash, createdAt: new Date() } },
+        { upsert: true }
+      );
 
       return res.status(200).json({ success: true });
     }

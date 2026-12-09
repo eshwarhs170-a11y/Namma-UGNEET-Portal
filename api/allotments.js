@@ -33,6 +33,10 @@ const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
 const RATE_LIMIT_MAX = 120; // requests per window per IP
 
 function isRateLimited(ip) {
+  // Bound memory on long-lived instances without running a background timer.
+  // Stale entries are also reset lazily when their IP makes another request.
+  if (rateLimitMap.size > 10000) rateLimitMap.clear();
+
   const now = Date.now();
   const entry = rateLimitMap.get(ip);
 
@@ -45,16 +49,6 @@ function isRateLimited(ip) {
   if (entry.count > RATE_LIMIT_MAX) return true;
   return false;
 }
-
-// Clean up stale entries periodically (prevent memory leak)
-setInterval(() => {
-  const now = Date.now();
-  for (const [ip, entry] of rateLimitMap) {
-    if (now - entry.windowStart > RATE_LIMIT_WINDOW_MS * 2) {
-      rateLimitMap.delete(ip);
-    }
-  }
-}, RATE_LIMIT_WINDOW_MS * 2);
 
 // ── Input Sanitization ───────────────────────────────────────────────────────
 const ALLOWED_DATASETS = new Set(['KEA', 'AIQ']);
@@ -77,7 +71,12 @@ function sanitizeInt(val, min, max, fallback) {
 // ── Handler ──────────────────────────────────────────────────────────────────
 export default async function handler(req, res) {
   // CORS headers
-  const allowedOrigins = ['https://namma-ugneet-portal.vercel.app', 'http://localhost:5173', 'http://localhost:3000'];
+  const allowedOrigins = [
+    'https://namma-ugneet-portal.vercel.app',
+    'http://localhost:8080', // vite.config.js dev server
+    'http://localhost:5173',
+    'http://localhost:3000',
+  ];
   const origin = req.headers.origin;
   if (allowedOrigins.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);

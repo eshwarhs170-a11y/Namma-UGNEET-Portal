@@ -9,10 +9,6 @@
 // Once-ever dedup so page refreshes don't inflate the count
 const LS_HAS_PINGED = 'namma_has_pinged_ever';
 
-function todayStr() {
-  return new Date().toISOString().slice(0, 10); // "YYYY-MM-DD"
-}
-
 /**
  * Increments the counter by 1 (once per device ever).
  * Fires silently — errors are swallowed so they never affect the app.

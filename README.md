@@ -107,7 +107,7 @@ npm install
 npm run dev
 ```
 
-The application runs locally at `http://localhost:5173`.
+The application runs locally at `http://localhost:8080` (see `vite.config.js`).
 
 ---
 

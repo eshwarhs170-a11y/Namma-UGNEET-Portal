@@ -61,7 +61,7 @@ function compileAllData() {
         const rawText = fs.readFileSync(filePath, 'utf8');
 
         const entryRegex = new RegExp(
-          `(\\d+)\\s+(\\d+)\\s+(${info.prefix}\\d+[A-Z0-9]*)\\s+([^\\r\\n]*?)(BAMS-?[A-Za-z]+\\.?|BHMS-?[A-Za-z]+\\.?|BUMS-?[A-Za-z]+\\.?|BYNS-?[A-Za-z]+\\.?|MBBS-?[A-Za-z]+\\.?|BDS-?[A-Za-z]+\\.?)\\s+([A-Z0-9]+)\\s+(\\d+)`,
+          `(\\d+)\\s+(\\d+)\\s+(${info.prefix}\\d+[A-Z0-9]*)\\s+([\\s\\S]*?)(BAMS-?[A-Za-z]+\\.?|BHMS-?[A-Za-z]+\\.?|BUMS-?[A-Za-z]+\\.?|BYNS-?[A-Za-z]+\\.?|MBBS-?[A-Za-z]+\\.?|BDS-?[A-Za-z]+\\.?)\\s+([A-Z0-9]+)\\s+(\\d+)`,
           'g'
         );
 

@@ -2907,6 +2907,7 @@ html, body {
   text-overflow: ellipsis;
   transition: background 0.1s;
 }
+.college-autocomplete-item.active,
 .college-autocomplete-item:hover,
 .college-autocomplete-item:active {
   background: var(--brand-light, rgba(120, 80, 0, 0.08));

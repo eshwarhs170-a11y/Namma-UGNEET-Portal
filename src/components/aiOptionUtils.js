@@ -36,8 +36,8 @@ export function getEligibleCategories(userCategory, dataset = 'KEA') {
 
   // KEA Category Expansion
   eligible.add('GM');
-  // GMP is a PWD-specific seat — only offer it to candidates who selected a PH category.
-  if (catUpper.includes('PH')) eligible.add('GMP');
+  // GMP = General Merit Private (Karnataka domicile open merit seat in private colleges)
+  eligible.add('GMP');
   eligible.add('OPN');
   eligible.add(cat);
   eligible.add(catUpper);
@@ -66,6 +66,8 @@ export function getEligibleCategories(userCategory, dataset = 'KEA') {
     eligible.add('GMPH');
     const base = catUpper.slice(0, -1);
     eligible.add(base);
+    if (base.endsWith('R')) eligible.add('GMRH');
+    if (base.endsWith('K')) eligible.add('GMKH');
   }
 
   // General quota of category

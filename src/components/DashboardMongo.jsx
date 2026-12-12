@@ -16,6 +16,11 @@ import { OptionEntryList } from './OptionEntryList';
 import AiOptionAnalyser from './AiOptionAnalyser';
 import { makeOptionId } from './aiOptionUtils';
 
+// Admin panel exists only in local development; production ignores guessable hashes.
+const ADMIN_HASH = import.meta.env.DEV ? 'admin-nammaugneet-dev' : null;
+const VALID_TABS = ['home', 'explore', 'predictor', 'options', 'contact', ...(ADMIN_HASH ? [ADMIN_HASH] : [])];
+const resolveTab = (raw) => VALID_TABS.includes(raw) ? raw : 'home';
+
 // ── Custom autocomplete dropdown (replaces native <datalist> which bounces on mobile) ──
 function CollegeAutocomplete({ value, onChange, onCommit, suggestions, placeholder, id }) {
   const [open, setOpen] = useState(false);
@@ -70,18 +75,30 @@ function CollegeAutocomplete({ value, onChange, onCommit, suggestions, placehold
     setOpen(true);
   };
 
+  const [activeIndex, setActiveIndex] = useState(-1);
+  useEffect(() => { setActiveIndex(-1); }, [value]);
+
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setOpen(true);
+      setActiveIndex(i => Math.min(filtered.length - 1, i + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex(i => Math.max(-1, i - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
       setOpen(false);
-      if (onCommit) onCommit(value);
+      if (activeIndex >= 0 && filtered[activeIndex]) handleSelect(filtered[activeIndex]);
+      else if (onCommit) onCommit(value);
       if (inputRef.current) {
         inputRef.current.setAttribute('readonly', 'true');
         inputRef.current.blur();
         setTimeout(() => { if (inputRef.current) inputRef.current.removeAttribute('readonly'); }, 100);
       }
-    }
-    if (e.key === 'Escape') {
+    } else if (e.key === 'Escape') {
       setOpen(false);
+      setActiveIndex(-1);
     }
   };
 
@@ -111,6 +128,11 @@ function CollegeAutocomplete({ value, onChange, onCommit, suggestions, placehold
         autoCapitalize="off"
         spellCheck="false"
         inputMode="search"
+        role="combobox"
+        aria-expanded={showDropdown}
+        aria-controls={`${id}-listbox`}
+        aria-autocomplete="list"
+        aria-activedescendant={activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined}
         placeholder={placeholder || 'Name or code...'}
         value={value}
         onChange={handleChange}
@@ -131,6 +153,8 @@ function CollegeAutocomplete({ value, onChange, onCommit, suggestions, placehold
       )}
       {showDropdown && typeof document !== 'undefined' && createPortal(
         <ul
+          role="listbox"
+          id={`${id}-listbox`}
           className="college-autocomplete-list"
           style={{
             position: 'fixed',
@@ -140,10 +164,13 @@ function CollegeAutocomplete({ value, onChange, onCommit, suggestions, placehold
             zIndex: 99999,
           }}
         >
-          {filtered.map((name) => (
+          {filtered.map((name, index) => (
             <li
               key={name}
-              className="college-autocomplete-item"
+              role="option"
+              id={`${id}-option-${index}`}
+              aria-selected={index === activeIndex}
+              className={`college-autocomplete-item${index === activeIndex ? ' active' : ''}`}
               onMouseDown={(e) => { e.preventDefault(); handleSelect(name); }}
               onTouchStart={(e) => { e.preventDefault(); handleSelect(name); }}
             >
@@ -250,7 +277,7 @@ const CATEGORY_GLOSSARY = {
   '3BR': 'Category IIIB, rural background.',
   SC: 'Scheduled Caste reservation.',
   ST: 'Scheduled Tribe reservation.',
-  GMP: 'General Merit, Physically Challenged (PWD) reservation.',
+  GMP: 'General Merit Private — Karnataka domicile open merit seat in private colleges.',
   NRI: 'Non-Resident Indian quota — separate, higher fee structure.',
   MNG: 'Management quota seat (private college discretion).',
   OPN: 'Open/unreserved seat within a private or deemed college quota.',
@@ -584,13 +611,12 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    const initialTab = window.location.hash.replace('#', '') || 'home';
+    const initialTab = resolveTab(window.location.hash.replace('#', '') || 'home');
     setActiveTab(initialTab);
     window.history.replaceState({ tab: initialTab }, '', `#${initialTab}`);
 
     const handleRouting = () => {
-      const tab = window.location.hash.replace('#', '') || 'home';
-      setActiveTab(tab);
+      setActiveTab(resolveTab(window.location.hash.replace('#', '') || 'home'));
     };
 
     window.addEventListener('popstate', handleRouting);
@@ -602,7 +628,6 @@ export default function Dashboard() {
   }, []);
 
   // ── ADMIN PANEL STATE (hidden, developer-only) ────────────────────────────
-  const ADMIN_HASH = 'admin-nammaugneet-dev';
   const [adminVisitCount, setAdminVisitCount] = useState({ total: null, today: null });
   const [adminInstallCount, setAdminInstallCount] = useState({ total: null });
   const [adminLoading, setAdminLoading] = useState(false);
@@ -629,6 +654,7 @@ export default function Dashboard() {
   const [dropdownStats, setDropdownStats] = useState({ years: [], streams: [], categories: [], rounds: [], quotas: [] });
   const [apiData, setApiData] = useState([]);
   const [apiTotal, setApiTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [explorePage, setExplorePage] = useState(1);
   const [predictedData, setPredictedData] = useState([]);
   const [predictedLoading, setPredictedLoading] = useState(false);
@@ -1047,8 +1073,8 @@ export default function Dashboard() {
 
     const params = new URLSearchParams({
       dataset: dataSource,
-      page: 1, // Always fetch the first page, we don't paginate anymore
-      limit: 5000, // fetch enough rows so all colleges appear after client-side grouping
+      page: explorePage,
+      limit: 50,
       sort: sortConfig.key,
       order: sortConfig.direction,
     });
@@ -1076,8 +1102,9 @@ export default function Dashboard() {
              });
            }
          }
-         setApiData(prev => explorePage === 1 ? d.data : [...prev, ...d.data]);
-         setApiTotal(d.total);
+         setApiData(d.data || []);
+         setApiTotal(d.total || 0);
+          setTotalPages(d.totalPages || 1);
          setExploreLoading(false);
       }).catch(err => {
          if (err.name === 'AbortError') return;
@@ -1127,6 +1154,10 @@ export default function Dashboard() {
         : { key, direction: 'asc' }
     );
   };
+  const handleSortKey = (e, key) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSort(key); }
+  };
+  const sortAria = (key) => sortConfig.key !== key ? 'none' : sortConfig.direction === 'asc' ? 'ascending' : 'descending';
 
   const [userRank, setUserRank] = useState(() => lsGet(LS_PREDICTOR, {}).userRank ?? '');
   const [predictorCategory, setPredictorCategory] = useState(() => lsGet(LS_PREDICTOR, {}).predictorCategory ?? 'GM');
@@ -1855,7 +1886,7 @@ export default function Dashboard() {
 
 
   // ── HIDDEN ADMIN PANEL ────────────────────────────────────────────────────
-  if (activeTab === ADMIN_HASH) {
+  if (ADMIN_HASH && activeTab === ADMIN_HASH) {
     return (
       <div style={{
         minHeight: '100vh',
@@ -2213,6 +2244,7 @@ export default function Dashboard() {
                               course: maxRankRecord.courseDetails,
                               cutoffRank: maxRankRecord.rank,
                               round: maxRankRecord.round,
+                              subRound: maxRankRecord.subRound,
                               fees: maxRankRecord.fees,
                             };
                           });
@@ -2234,7 +2266,7 @@ export default function Dashboard() {
                               <td><strong>{formatCategory(r.category)}</strong></td>
                               <td>{r.course}</td>
                               <td><span className="rank-pill">{r.cutoffRank.toLocaleString('en-IN')}</span></td>
-                              <td><span className="pill">{r.round}</span></td>
+                              <td><span className="pill">{r.subRound && r.subRound !== 'STRAY' ? r.subRound : r.round}</span></td>
                               {showFees && <td className="fees-cell">{formatFees(r.fees)}</td>}
                             </tr>
                           ));
@@ -2683,7 +2715,7 @@ export default function Dashboard() {
           >
             <Menu size={19} />
           </button>
-          <div className="mobile-brand" onClick={() => navigateTo('home')}>
+          <div className="mobile-brand" role="button" tabIndex={0} onClick={() => navigateTo('home')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigateTo('home'); } }}>
             <img src={logo} alt="NammaUGNEET" className="mobile-brand-logo" />
             <span className="mobile-brand-title">NammaUGNEET</span>
           </div>
@@ -3063,7 +3095,11 @@ export default function Dashboard() {
                       <th>{dataSource === 'AIQ' ? 'Reference Code' : 'KEA Code'}</th>
                       <th
                         className="sortable-th"
+                        role="button"
+                        tabIndex={0}
+                        aria-sort={sortAria('collegeName')}
                         onClick={() => handleSort('collegeName')}
+                        onKeyDown={(e) => handleSortKey(e, 'collegeName')}
                       >
                         College Name{sortConfig.key === 'collegeName' && (sortConfig.direction === 'asc' ? ' ▲' : ' ▼')}
                       </th>
@@ -3072,14 +3108,22 @@ export default function Dashboard() {
                       {showFees && (
                         <th
                           className="sortable-th"
+                          role="button"
+                          tabIndex={0}
+                          aria-sort={sortAria('fees')}
                           onClick={() => handleSort('fees')}
+                          onKeyDown={(e) => handleSortKey(e, 'fees')}
                         >
                           Annual Fees{sortConfig.key === 'fees' && (sortConfig.direction === 'asc' ? ' ▲' : ' ▼')}
                         </th>
                       )}
                       <th
                         className="sortable-th"
+                        role="button"
+                        tabIndex={0}
+                        aria-sort={sortAria('rank')}
                         onClick={() => handleSort('rank')}
+                        onKeyDown={(e) => handleSortKey(e, 'rank')}
                         title="Last cutoff = highest rank number admitted (last student to get a seat)"
                       >
                         Last Cutoff ↕{sortConfig.key === 'rank' && (sortConfig.direction === 'asc' ? ' ▲' : ' ▼')}
@@ -3153,8 +3197,15 @@ export default function Dashboard() {
               </div>
               <div className="show-more-wrap" style={{ marginTop: '16px', textAlign: 'center' }}>
                 <p className="truncate-note">
-                  Loaded {filteredDashboardData.length.toLocaleString('en-IN')} of {apiTotal.toLocaleString('en-IN')} records — showing {exploreColleges.length} unique colleges.
+                  Showing {apiTotal === 0 ? 0 : (explorePage - 1) * 50 + 1}–{Math.min(explorePage * 50, apiTotal).toLocaleString('en-IN')} of {apiTotal.toLocaleString('en-IN')} records — {exploreColleges.length} unique colleges on this page.
                 </p>
+                {totalPages > 1 && (
+                  <div className="pagination-controls" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 10 }}>
+                    <button className="ai-btn-secondary" disabled={explorePage <= 1} onClick={() => setExplorePage(p => Math.max(1, p - 1))}>← Previous</button>
+                    <span>Page {explorePage} of {Math.max(1, totalPages)}</span>
+                    <button className="ai-btn-secondary" disabled={explorePage >= totalPages} onClick={() => setExplorePage(p => Math.min(totalPages, p + 1))}>Next →</button>
+                  </div>
+                )}
               </div>
             </div>
           )}

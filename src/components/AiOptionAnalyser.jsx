@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Sparkles,
   Wand2,
@@ -20,7 +20,9 @@ import {
 import {
   getEligibleCategories,
   SPECIAL_QUOTAS,
-  BUDGET_OPTIONS_BY_STREAM
+  BUDGET_OPTIONS_BY_STREAM,
+  GOVT_FEE_LIMITS,
+  makeOptionId
 } from './aiOptionUtils';
 
 export default function AiOptionAnalyser({
@@ -63,29 +65,30 @@ export default function AiOptionAnalyser({
   const [generatedList, setGeneratedList] = useState([]);
   const [appliedNotification, setAppliedNotification] = useState(false);
 
-  // Sync if initialRank prop changes and user hasn't typed
+  // Sync only when the incoming rank actually changes — the user must be able to clear the field.
+  const lastInitialRank = useRef(initialRank);
   useEffect(() => {
-    if (initialRank && !rankInput) {
-      setRankInput(initialRank);
+    if (initialRank !== lastInitialRank.current) {
+      lastInitialRank.current = initialRank;
+      if (initialRank) setRankInput(String(initialRank));
     }
-  }, [initialRank, rankInput]);
+  }, [initialRank]);
 
-  // Switch stream and reset budget to appropriate default
+  const budgetForType = (type, forStream = stream) => {
+    if (type === 'ALL_QUOTAS') return 50000000;
+    return (GOVT_FEE_LIMITS[forStream] || GOVT_FEE_LIMITS.MEDICAL)[type];
+  };
+
+  // Switch stream and reapply the budget that matches the selected college type.
   const handleStreamChange = (newStream) => {
     setStream(newStream);
-    setMaxBudget(50000000);
+    setMaxBudget(budgetForType(collegeType, newStream));
   };
 
   // Adjust budget automatically when collegeType changes
   const handleCollegeTypeChange = (type) => {
     setCollegeType(type);
-    if (type === 'GOVT_ONLY') {
-      setMaxBudget(75000);
-    } else if (type === 'GOVT_PVT_GOVT_FEE') {
-      setMaxBudget(165000);
-    } else if (type === 'ALL_QUOTAS') {
-      setMaxBudget(50000000);
-    }
+    setMaxBudget(budgetForType(type));
   };
 
   // Generate strategy list following official KEA & AIQ Counselling seat allotment guidelines
@@ -151,7 +154,8 @@ export default function AiOptionAnalyser({
           const paramsTarget = new URLSearchParams({
             ...baseParams,
             minRank: Math.max(1, parsedRank - 60000),
-            limit: 5000,
+            maxRank: parsedRank + 200000,
+            limit: 10000,
             sort: 'rank',
             order: 'asc'
           });
@@ -197,16 +201,17 @@ export default function AiOptionAnalyser({
         // Skip handicap/disability special quotas unless candidate explicitly selected that category
         if (!isUserSpecialQuota && SPECIAL_QUOTAS.has(item.category)) return;
 
-        // Fee budget filter: strict user-chosen upper limit
-        if (maxBudget < 50000000 && item.fees && item.fees > maxBudget) return;
+        // Fee budget filter: strict user-chosen upper limit (unknown/null fees are kept)
+        if (maxBudget < 50000000 && typeof item.fees === 'number' && item.fees > maxBudget) return;
 
-        // Seat type filtering based on candidate's quota preference
+        // Seat-type preference. AIQ records often have no fees, so fall back to the course name.
+        const isGovtCourse = /govt|government/i.test(item.courseDetails || '');
+        const feeLimits = GOVT_FEE_LIMITS[stream] || GOVT_FEE_LIMITS.MEDICAL;
         if (collegeType === 'GOVT_ONLY') {
-          const isGovtFee = item.fees && item.fees <= 75000;
-          const isGovtCourse = item.courseDetails && (item.courseDetails.includes('GOVT') || item.courseDetails.includes('Govt'));
+          const isGovtFee = typeof item.fees === 'number' && item.fees <= feeLimits.GOVT_ONLY;
           if (!isGovtFee && !isGovtCourse) return;
         } else if (collegeType === 'GOVT_PVT_GOVT_FEE') {
-          if (item.fees && item.fees > 165000) return;
+          if (typeof item.fees === 'number' && item.fees > feeLimits.GOVT_PVT_GOVT_FEE && !isGovtCourse) return;
         }
 
         const optionKey = `${item.collegeCode}_${item.courseDetails || 'DEFAULT'}`;
@@ -221,6 +226,7 @@ export default function AiOptionAnalyser({
             stream: item.stream,
             round: item.round,
             year: item.year,
+            serialNo: item.serialNo,
             allRanks: [item.rank]
           });
         } else {
@@ -242,6 +248,10 @@ export default function AiOptionAnalyser({
         if (reg === 'MLR') return name.includes('mangalore') || name.includes('mangaluru') || name.includes('udupi') || name.includes('dakshina kannada');
         if (reg === 'MYS') return name.includes('mysore') || name.includes('mysuru') || name.includes('mandya') || name.includes('hassan');
         if (reg === 'NORTH') return name.includes('belgaum') || name.includes('belagavi') || name.includes('hubli') || name.includes('dharwad') || name.includes('gulbarga') || name.includes('kalaburagi');
+        const ka = ['bangalore', 'bengaluru', 'mysore', 'mysuru', 'mangalore', 'mangaluru', 'hubli', 'dharwad', 'belgaum', 'belagavi', 'kalaburagi', 'gulbarga', 'karnataka'];
+        if (reg === 'AIQ_KA') return ka.some(k => name.includes(k));
+        const south = [...ka, 'tamil nadu', 'chennai', 'madurai', 'coimbatore', 'trichy', 'kerala', 'kochi', 'ernakulam', 'thiruvananthapuram', 'telangana', 'hyderabad', 'warangal', 'andhra', 'vijayawada', 'visakhapatnam', 'tirupati'];
+        if (reg === 'AIQ_SOUTH') return south.some(k => name.includes(k));
         return true;
       };
 
@@ -343,7 +353,7 @@ export default function AiOptionAnalyser({
     if (generatedList.length === 0) return;
 
     const formattedEntries = generatedList.map((item) => ({
-      id: `${item.collegeCode}-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+      id: makeOptionId(item),
       collegeCode: item.collegeCode,
       collegeName: item.collegeName,
       courseDetails: item.courseDetails || `${stream}-GOVT`,

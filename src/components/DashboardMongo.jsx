@@ -14,6 +14,7 @@ import { fetchVisitCounts, pingInstall, fetchInstallCounts } from '../visitorCou
 import './Dashboard.css';
 import { OptionEntryList } from './OptionEntryList';
 import AiOptionAnalyser from './AiOptionAnalyser';
+import { makeOptionId } from './aiOptionUtils';
 
 // ── Custom autocomplete dropdown (replaces native <datalist> which bounces on mobile) ──
 function CollegeAutocomplete({ value, onChange, onCommit, suggestions, placeholder, id }) {
@@ -367,7 +368,6 @@ const formatFees = (fees) =>
 const formatCategory = (category) => (category === 'UNKNOWN' ? 'Category not recorded' : category);
 
 const OPTIONS_KEY = 'namma_option_entries';
-const makeOptionId = (item) => `${item.year}-${item.stream}-${item.round}-${item.serialNo}-${item.collegeCode}-${item.rank}-${item.category}`;
 
 function RankSparkline({ points }) {
   if (!points || points.length < 2) return null;
@@ -625,6 +625,7 @@ export default function Dashboard() {
   const [initialLoading, setInitialLoading] = useState(false);
   const [exploreLoading, setExploreLoading] = useState(false);
   const [dataError, setDataError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const [dropdownStats, setDropdownStats] = useState({ years: [], streams: [], categories: [], rounds: [], quotas: [] });
   const [apiData, setApiData] = useState([]);
   const [apiTotal, setApiTotal] = useState(0);
@@ -641,8 +642,9 @@ export default function Dashboard() {
   useEffect(() => {
     setInitialLoading(true);
     fetch(`/api/stats?dataset=${dataSource}`)
-      .then(r => r.json())
+      .then(r => { if (!r.ok) throw new Error(`Stats API ${r.status}`); return r.json(); })
       .then(d => {
+        setDataError(false);
         setDropdownStats(d);
         if (d.colleges) {
           const cleanName = (name) => {
@@ -722,7 +724,7 @@ export default function Dashboard() {
         setDataError(true);
         setInitialLoading(false);
       });
-  }, [dataSource]);
+  }, [dataSource, retryTick]);
   const [showEdgeHint, setShowEdgeHint] = useState(true);
 
   useEffect(() => {
@@ -806,7 +808,26 @@ export default function Dashboard() {
 
   useEffect(() => {
     try { localStorage.setItem('namma_dark_mode', String(darkMode)); } catch { }
+    // Portaled elements (autocomplete) live on <body>, so the theme class must be there too.
+    document.body.classList.toggle('dark', darkMode);
+    return () => document.body.classList.remove('dark');
   }, [darkMode]);
+
+  // Escape closes any open overlay — important on phones and for keyboard users.
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      setTourOpen(false);
+      setSupportOpen(false);
+      setGlossaryOpen(false);
+      setCompareOpen(false);
+      setCategoryCompareOpen(false);
+      setSelectedCollege(null);
+      setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     if (typeof window === 'undefined') return true;
@@ -998,7 +1019,7 @@ export default function Dashboard() {
   const [streamFilter, setStreamFilter] = useState(() => lsGet(LS_EXPLORE, {}).streamFilter ?? 'MEDICAL');
   const [categoryFilter, setCategoryFilter] = useState(() => lsGet(LS_EXPLORE, {}).categoryFilter ?? 'GM');
   const [quotaFilter, setQuotaFilter] = useState(() => lsGet(LS_EXPLORE, {}).quotaFilter ?? 'ALL');
-  const [maxBudget, setMaxBudget] = useState(() => lsGet(LS_EXPLORE, {}).maxBudget ?? 1500000);
+  const [maxBudget, setMaxBudget] = useState(() => lsGet(LS_EXPLORE, {}).maxBudget ?? 50000000);
   // Default to 'R1'; if localStorage had the old 'ALL', fall back to 'R1'
   const [roundFilter, setRoundFilter] = useState(() => lsGet(LS_EXPLORE, {}).roundFilter ?? 'ALL');
   const [yearFilter, setYearFilter] = useState(() => lsGet(LS_EXPLORE, {}).yearFilter ?? '2026');
@@ -1021,8 +1042,9 @@ export default function Dashboard() {
   // Fetch Explore Tab Data
   useEffect(() => {
     if (activeTab !== 'explore') return;
+    const controller = new AbortController();
     setExploreLoading(true);
-    
+
     const params = new URLSearchParams({
       dataset: dataSource,
       page: 1, // Always fetch the first page, we don't paginate anymore
@@ -1037,12 +1059,13 @@ export default function Dashboard() {
     if (roundFilter !== 'ALL') params.set('round', roundFilter);
     if (yearFilter !== 'ALL') params.set('year', yearFilter);
     if (dataSource === 'AIQ' && quotaFilter !== 'ALL') params.set('quota', quotaFilter);
-    if (maxBudget < 15000000) params.set('maxBudget', maxBudget);
+    if (maxBudget < 50000000) params.set('maxBudget', maxBudget);
 
-    fetch(`/api/allotments?${params.toString()}`)
-      .then(r => r.json())
+    fetch(`/api/allotments?${params.toString()}`, { signal: controller.signal })
+      .then(r => { if (!r.ok) throw new Error(`Allotments API ${r.status}`); return r.json(); })
       .then(d => {
-         if (d.data.length === 0 && debouncedSearchQuery.trim().length >= 2) {
+         setDataError(false);
+         if (d.data && d.data.length === 0 && debouncedSearchQuery.trim().length >= 2) {
            if (typeof window !== 'undefined' && window.gtag) {
              window.gtag('event', 'search_no_results', {
                search_term: debouncedSearchQuery.trim(),
@@ -1057,11 +1080,13 @@ export default function Dashboard() {
          setApiTotal(d.total);
          setExploreLoading(false);
       }).catch(err => {
-         console.error(err);
+         if (err.name === 'AbortError') return;
+          console.error(err);
          setDataError(true);
          setExploreLoading(false);
       });
-  }, [activeTab, dataSource, debouncedSearchQuery, streamFilter, categoryFilter, maxBudget, roundFilter, yearFilter, sortConfig, quotaFilter, explorePage]);
+  return () => controller.abort();
+   }, [activeTab, dataSource, debouncedSearchQuery, streamFilter, categoryFilter, maxBudget, roundFilter, yearFilter, sortConfig, quotaFilter, explorePage, retryTick]);
   
   const filteredDashboardData = apiData; // alias for the rest of the file
   
@@ -1075,7 +1100,7 @@ export default function Dashboard() {
     filteredDashboardData.forEach(item => {
       // Key = collegeCode + course so MBBS-GOVT and MBBS-MGMT are separate rows,
       // but R1/R2/R3 of the same course are collapsed to the worst (highest) rank.
-      const key = `${item.collegeCode}||${item.course || ''}`;
+      const key = `${item.collegeCode}||${item.courseDetails || ''}`;
       if (!map.has(key) || item.rank > map.get(key).rank) {
         map.set(key, item);
       }
@@ -1117,7 +1142,10 @@ export default function Dashboard() {
     lsSet(LS_PREDICTOR, { userRank, predictorCategory, predictorQuota, predictorStream, predictorRound, predictorYear, rankRange });
   }, [userRank, predictorCategory, predictorQuota, predictorStream, predictorRound, predictorYear, rankRange]);
 
+  // Saved filters are restored on mount; only apply dataset defaults on an actual switch.
+  const firstDataSourceRun = useRef(true);
   useEffect(() => {
+    if (firstDataSourceRun.current) { firstDataSourceRun.current = false; return; }
     if (dataSource === 'AIQ') {
       setCategoryFilter('Open');
       setPredictorCategory('Open');
@@ -1135,7 +1163,7 @@ export default function Dashboard() {
     }
   }, [dataSource]);
 
-  const yearDefaultSetRef = useRef(false);
+  const yearDefaultSetRef = useRef(Boolean(lsGet(LS_EXPLORE, {}).yearFilter));
 
   const [debouncedUserRank, setDebouncedUserRank] = useState(userRank);
   const [debouncedRankRange, setDebouncedRankRange] = useState(rankRange);
@@ -1263,15 +1291,16 @@ export default function Dashboard() {
     setProfiles((prev) => [...prev, profile]);
     setNewProfileName('');
     setNewProfileRank('');
-    setNewProfileCategory('GM');
+    setNewProfileCategory(dataSource === 'AIQ' ? 'Open' : 'GM');
   };
 
   const loadProfile = (p) => {
     setUserRank(p.rank);
-    setPredictorCategory(p.category);
+    setPredictorCategory(dataSource === 'AIQ' && p.category === 'GM' ? 'Open' : p.category);
     setPredictorStream(p.stream);
     setPredictorRound(p.round);
     setPredictorYear(p.year);
+    setHasSearchedOnce(true);
     navigateTo('predictor');
   };
 
@@ -1545,8 +1574,9 @@ export default function Dashboard() {
 
     setPredictedLoading(true);
     fetch(`/api/allotments?${params.toString()}`)
-      .then(r => r.json())
+      .then(r => { if (!r.ok) throw new Error(`Allotments API ${r.status}`); return r.json(); })
       .then(d => {
+         setDataError(false);
          // The predictor needs to group by collegeCode
          const map = new Map();
          (d.data || []).forEach(item => {
@@ -1572,7 +1602,7 @@ export default function Dashboard() {
          }
          setPredictedData(results);
          setPredictedLoading(false);
-      }).catch(() => setPredictedLoading(false));
+      }).catch(err => { if (err.name !== 'AbortError') console.error(err); setPredictedData([]); setPredictedLoading(false); });
   }, [activeTab, dataSource, debouncedUserRank, debouncedRankRange, predictorCategory, predictorStream, predictorRound, predictorYear, predictorQuota, predictorExtraRange, hasSearchedOnce]);
 
   const predictedColleges = predictedData; // alias
@@ -1586,18 +1616,23 @@ export default function Dashboard() {
       return;
     }
     const targetRank = parseInt(debouncedUserRank, 10);
-    // Fetch category comparison from API for each category
-    Promise.all(dynamicCategories.map(cat => {
+    const controller = new AbortController();
+    // Cap concurrent requests so the API rate limit isn't hit by 100+ categories.
+    const categoriesToFetch = dynamicCategories.slice(0, 20);
+    Promise.all(categoriesToFetch.map(cat => {
       const params = new URLSearchParams({
         dataset: dataSource, category: cat, minRank: targetRank, limit: 1, sort: 'rank', order: 'asc',
       });
       if (predictorStream !== 'ALL') params.set('stream', predictorStream);
       if (predictorRound !== 'ALL') params.set('round', predictorRound);
       if (predictorYear !== 'ALL') params.set('year', predictorYear);
-      return fetch(`/api/allotments?${params}`).then(r => r.json()).then(d => ({
-        category: cat, count: d.total, best: d.data[0] || null,
-      }));
-    })).then(results => setCategoryComparison(results.sort((a, b) => b.count - a.count)));
+      return fetch(`/api/allotments?${params}`, { signal: controller.signal })
+        .then(r => r.ok ? r.json() : { total: 0, data: [] })
+        .then(d => ({ category: cat, count: d.total || 0, best: (d.data || [])[0] || null }))
+        .catch(() => ({ category: cat, count: 0, best: null }));
+    })).then(results => setCategoryComparison(results.sort((a, b) => b.count - a.count)))
+      .catch(() => setCategoryComparison([]));
+    return () => controller.abort();
   }, [categoryCompareOpen, debouncedUserRank, predictorStream, predictorRound, predictorYear, dynamicCategories, dataSource]);
 
   const [desiredCollegeName, setDesiredCollegeName] = useState('');
@@ -1613,7 +1648,9 @@ export default function Dashboard() {
     if (predictorCategory !== 'ALL') params.set('category', predictorCategory);
     if (predictorRound !== 'ALL') params.set('round', predictorRound);
     if (predictorYear !== 'ALL') params.set('year', predictorYear);
-    fetch(`/api/allotments?${params}`).then(r => r.json()).then(d => {
+    fetch(`/api/allotments?${params}`)
+      .then(r => { if (!r.ok) throw new Error(`Allotments API ${r.status}`); return r.json(); })
+      .then(d => {
       if (!d.data || d.data.length === 0) { setDesiredCollegeCheck({ status: 'notfound' }); return; }
       if (!debouncedUserRank || isNaN(debouncedUserRank)) { setDesiredCollegeCheck({ status: 'need_rank' }); return; }
       const targetRank = parseInt(debouncedUserRank, 10);
@@ -1960,6 +1997,7 @@ export default function Dashboard() {
       <div className={`loading-screen${darkMode ? " dark" : ""}`}>
         <img src={logo} alt="Namma-UGNEET" className="loading-logo" />
         <p>Could not connect to the database. If running locally, use <code>vercel dev</code> instead of <code>npm run dev</code>.</p>
+        <button className="home-cta" onClick={() => { setDataError(false); setRetryTick(t => t + 1); }}>Retry</button>
       </div>
     );
   }
@@ -1969,7 +2007,7 @@ export default function Dashboard() {
 
       {/* CATEGORY GLOSSARY MODAL */}
       {glossaryOpen && (
-        <div className="tour-backdrop" onClick={() => setGlossaryOpen(false)}>
+        <div className="tour-backdrop" role="dialog" aria-modal="true" onClick={() => setGlossaryOpen(false)}>
           <div className="glossary-card" onClick={(e) => e.stopPropagation()}>
             <div className="glossary-header">
               <h3><ScrollText className="lucide-icon" size={20} /> {dataSource === 'AIQ' ? 'AIQ Guide' : 'Category Guide'}</h3>
@@ -2004,7 +2042,7 @@ export default function Dashboard() {
 
       {/* COMPARE COLLEGES MODAL */}
       {compareOpen && (
-        <div className="tour-backdrop" onClick={() => setCompareOpen(false)}>
+        <div className="tour-backdrop" role="dialog" aria-modal="true" onClick={() => setCompareOpen(false)}>
           <div className="compare-card" onClick={(e) => e.stopPropagation()}>
             <div className="glossary-header">
               <h3><BarChart3 className="lucide-icon" size={18} /> Compare Saved Colleges</h3>
@@ -2047,7 +2085,7 @@ export default function Dashboard() {
 
       {/* COLLEGE DETAIL MODAL */}
       {selectedCollege && (
-        <div className="tour-backdrop" onClick={() => setSelectedCollege(null)}>
+        <div className="tour-backdrop" role="dialog" aria-modal="true" onClick={() => setSelectedCollege(null)}>
           <div className="college-detail-card" onClick={(e) => e.stopPropagation()}>
             <div className="glossary-header">
               <h3>{selectedCollege.collegeName}</h3>
@@ -2073,7 +2111,7 @@ export default function Dashboard() {
               }
 
               const records = selectedCollegeRecords;
-              const targetYear = activeTab === '#predictor' ? predictorYear : yearFilter !== 'ALL' ? yearFilter : (Array.from(new Set(records.map(r => String(r.year)))).sort().pop() || '2026');
+              const targetYear = activeTab === 'predictor' ? predictorYear : yearFilter !== 'ALL' ? yearFilter : (Array.from(new Set(records.map(r => String(r.year)))).sort().pop() || '2026');
               const yearRecords = records.filter(r => String(r.year) === String(targetYear));
 
               const courseTypes = Array.from(new Set(yearRecords.map((r) => r.courseDetails))).sort();
@@ -2226,7 +2264,7 @@ export default function Dashboard() {
 
       {/* FEATURE TOUR OVERLAY */}
       {tourOpen && (
-        <div className="tour-backdrop" onClick={closeTour}>
+        <div className="tour-backdrop" role="dialog" aria-modal="true" onClick={closeTour}>
           <div className="tour-card" onClick={(e) => e.stopPropagation()}>
             <div className="tour-top-bar">
               <div className="tour-dots">
@@ -2269,7 +2307,7 @@ export default function Dashboard() {
 
       {/* SUPPORT MODAL */}
       {supportOpen && (
-        <div className="tour-backdrop" onClick={() => setSupportOpen(false)}>
+        <div className="tour-backdrop" role="dialog" aria-modal="true" onClick={() => setSupportOpen(false)}>
           <div className="tour-card" onClick={(e) => e.stopPropagation()} style={{ textAlign: 'center', maxWidth: '380px' }}>
             <h3 style={{ fontSize: '1.5rem', marginBottom: '0.5rem', color: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}><Coffee className="lucide-icon" size={24} /> Buy Us a Coffee</h3>
             <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.95rem' }}>
@@ -2508,7 +2546,7 @@ export default function Dashboard() {
             <div className="field">
               <label>Counselling Round</label>
               <select aria-label="Counselling Round" value={roundFilter} onChange={(e) => setRoundFilter(e.target.value)}>
-                <option value="ALL"><Star className="lucide-icon" size={18} /> All Rounds (Best Cutoff)</option>
+                <option value="ALL"><Star className="lucide-icon" size={18} /> All Rounds (Highest Cutoff)</option>
                 {dynamicRounds.filter(r => r !== 'FINAL' && !r.toLowerCase().includes('all rounds')).map((r) => (
                   <option key={r} value={r}>{r}</option>
                 ))}
@@ -2518,6 +2556,7 @@ export default function Dashboard() {
             <div className="field">
               <label>Allotment Year</label>
               <select aria-label="Allotment Year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
+                <option value="ALL">All Years</option>
                 {dynamicYears.filter(y => /^\d{4}$/.test(y)).map((y) => (
                   <option key={y} value={y}>{y}</option>
                 ))}
@@ -2530,7 +2569,7 @@ export default function Dashboard() {
                 <input
                   type="range"
                   min="10000"
-                  max="1500000"
+                  max="50000000"
                   step="10000"
                   value={maxBudget}
                   onChange={(e) => setMaxBudget(parseInt(e.target.value, 10))}
@@ -2552,8 +2591,8 @@ export default function Dashboard() {
                   </button>
                   <button
                     type="button"
-                    className={`budget-pill${maxBudget >= 1500000 ? ' active' : ''}`}
-                    onClick={() => setMaxBudget(1500000)}
+                    className={`budget-pill${maxBudget >= 50000000 ? ' active' : ''}`}
+                    onClick={() => setMaxBudget(50000000)}
                   >
                     All Fees
                   </button>
@@ -2928,7 +2967,7 @@ export default function Dashboard() {
                     <div className="field">
                       <label>Counselling Round</label>
                       <select aria-label="Counselling Round" value={roundFilter} onChange={(e) => setRoundFilter(e.target.value)}>
-                        <option value="ALL"><Star className="lucide-icon" size={18} /> All Rounds (Best Cutoff)</option>
+                        <option value="ALL"><Star className="lucide-icon" size={18} /> All Rounds (Highest Cutoff)</option>
                         {dynamicRounds.filter(r => r !== 'FINAL' && !r.toLowerCase().includes('all rounds')).map((r) => (
                           <option key={r} value={r}>{r}</option>
                         ))}
@@ -2937,6 +2976,7 @@ export default function Dashboard() {
                     <div className="field">
                       <label>Allotment Year</label>
                       <select aria-label="Allotment Year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
+                        <option value="ALL">All Years</option>
                         {dynamicYears.filter(y => /^\d{4}$/.test(y)).map((y) => (
                           <option key={y} value={y}>{y}</option>
                         ))}
@@ -2948,7 +2988,7 @@ export default function Dashboard() {
                         <input
                           type="range"
                           min="10000"
-                          max="1500000"
+                          max="50000000"
                           step="10000"
                           value={maxBudget}
                           onChange={(e) => setMaxBudget(parseInt(e.target.value, 10))}
@@ -2970,8 +3010,8 @@ export default function Dashboard() {
                           </button>
                           <button
                             type="button"
-                            className={`budget-pill${maxBudget >= 1500000 ? ' active' : ''}`}
-                            onClick={() => setMaxBudget(1500000)}
+                            className={`budget-pill${maxBudget >= 50000000 ? ' active' : ''}`}
+                            onClick={() => setMaxBudget(50000000)}
                           >
                             All Fees
                           </button>
@@ -3203,7 +3243,7 @@ export default function Dashboard() {
                   <div className="field">
                     <label>Counselling Round</label>
                     <select aria-label="Counselling Round" value={predictorRound} onChange={(e) => setPredictorRound(e.target.value)}>
-                      <option value="ALL"><Star className="lucide-icon" size={18} /> All Rounds (Best Cutoff)</option>
+                      <option value="ALL"><Star className="lucide-icon" size={18} /> All Rounds (Highest Cutoff)</option>
                       {dynamicRounds.filter(r => r !== 'FINAL' && !r.toLowerCase().includes('all rounds')).map((r) => (
                         <option key={r} value={r}>{r}</option>
                       ))}
@@ -3213,6 +3253,7 @@ export default function Dashboard() {
                   <div className="field">
                     <label>Allotment Year</label>
                     <select aria-label="Allotment Year" value={predictorYear} onChange={(e) => setPredictorYear(e.target.value)}>
+                      <option value="ALL">All Years</option>
                       {dynamicYears.filter(y => /^\d{4}$/.test(y)).map((y) => (
                         <option key={y} value={y}>{y}</option>
                       ))}
@@ -3493,7 +3534,7 @@ export default function Dashboard() {
                   <div className="option-intro">
                     <h3><PenTool className="lucide-icon" size={24} /> Build Your Option Entry List</h3>
                     <p>
-                      During real KEA counselling, you rank your preferred colleges in order — this is your practice space.
+                      During real {dataSource === 'AIQ' ? 'AIQ' : 'KEA'} counselling, you rank your preferred colleges in order — this is your practice space.
                       Add colleges from the <button className="inline-link-btn" onClick={() => navigateTo('explore')}>Explore</button> or{' '}
                       <button className="inline-link-btn" onClick={() => navigateTo('predictor')}>Predictor</button> tabs using the
                       "+ Add" button, then reorder them here by priority.
@@ -3549,7 +3590,7 @@ export default function Dashboard() {
 
                       <p className="option-disclaimer">
                         <AlertTriangle className="lucide-icon" size={18} /> This list is for your own planning only. It is not submitted anywhere — you must still enter your
-                        official options on the KEA counselling portal.
+                        official options on the {dataSource === 'AIQ' ? 'MCC AIQ' : 'KEA'} counselling portal.
                       </p>
                     </>
                   )}
@@ -3760,6 +3801,7 @@ export default function Dashboard() {
         <button
           type="button"
           className={`mobile-nav-item${activeTab === 'home' ? ' active' : ''}`}
+          aria-current={activeTab === 'home' ? 'page' : undefined}
           onClick={() => navigateTo('home')}
         >
           <Home size={19} className="lucide-icon" />
@@ -3768,6 +3810,7 @@ export default function Dashboard() {
         <button
           type="button"
           className={`mobile-nav-item${activeTab === 'explore' ? ' active' : ''}`}
+          aria-current={activeTab === 'explore' ? 'page' : undefined}
           onClick={() => navigateTo('explore')}
         >
           <Search size={19} className="lucide-icon" />
@@ -3776,6 +3819,7 @@ export default function Dashboard() {
         <button
           type="button"
           className={`mobile-nav-item${activeTab === 'predictor' ? ' active' : ''}`}
+          aria-current={activeTab === 'predictor' ? 'page' : undefined}
           onClick={() => navigateTo('predictor')}
         >
           <Target size={19} className="lucide-icon" />
@@ -3784,6 +3828,7 @@ export default function Dashboard() {
         <button
           type="button"
           className={`mobile-nav-item${activeTab === 'options' ? ' active' : ''}`}
+          aria-current={activeTab === 'options' ? 'page' : undefined}
           onClick={() => navigateTo('options')}
         >
           <div className="mobile-nav-icon-wrap">
@@ -3797,6 +3842,7 @@ export default function Dashboard() {
         <button
           type="button"
           className={`mobile-nav-item${activeTab === 'contact' ? ' active' : ''}`}
+          aria-current={activeTab === 'contact' ? 'page' : undefined}
           onClick={() => navigateTo('contact')}
         >
           <Mail size={19} className="lucide-icon" />

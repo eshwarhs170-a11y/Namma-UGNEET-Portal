@@ -43,7 +43,14 @@ export default defineConfig({
     // without needing `vercel dev` or a local MongoDB connection.
     // The proxy is server-side (Node → Vercel), so there are no CORS issues.
     proxy: {
-      '/api': {
+      // Only proxy read APIs. Telemetry POSTs stay local (and simply no-op)
+      // so local development never writes to the production database.
+      '/api/allotments': {
+        target: 'https://namma-ugneet-portal.vercel.app',
+        changeOrigin: true,
+        secure: true,
+      },
+      '/api/stats': {
         target: 'https://namma-ugneet-portal.vercel.app',
         changeOrigin: true,
         secure: true,

@@ -7,7 +7,7 @@ import App from './App.jsx'
 import { pingVisit } from './visitorCounter.js'
 
 // Initialize Google Analytics with your Measurement ID
-ReactGA.initialize("G-WJS1GK88NQ");
+ReactGA.initialize("G-WJS1GK88NQ", { gaOptions: { send_page_view: false } });
 // Send an initial pageview
 ReactGA.send({ hitType: "pageview", page: window.location.pathname, title: "Home Page" });
 

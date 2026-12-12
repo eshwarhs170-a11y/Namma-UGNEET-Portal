@@ -1,5 +1,6 @@
 import React from 'react';
 import { Frown } from 'lucide-react';
+import ReactGA from 'react-ga4';
 
 
 // Catches any rendering error in the component tree below it and shows a
@@ -20,12 +21,10 @@ export default class ErrorBoundary extends React.Component {
     // Swap this for a real error-tracking service (e.g. Sentry) later if you want.
     console.error('NammaUGNEET crashed:', error, errorInfo);
 
-    if (typeof window !== 'undefined' && window.gtag) {
-      window.gtag('event', 'app_crash', {
-        error_message: error ? error.toString() : 'Unknown error',
-        component_stack: errorInfo ? errorInfo.componentStack : '',
-      });
-    }
+    // Send only a short message — never component stacks or user data.
+    ReactGA.event('app_crash', {
+      error_message: error ? String(error).slice(0, 200) : 'Unknown error',
+    });
   }
 
   handleReload = () => {

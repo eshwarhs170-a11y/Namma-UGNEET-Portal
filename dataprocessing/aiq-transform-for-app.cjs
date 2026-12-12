@@ -48,7 +48,7 @@ function normalizeCategory(cat) {
 
 function normalizeQuota(quota) {
   if (!quota) return 'UNKNOWN';
-  let q = quota.trim();
+  let q = quota.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
 
   // Deemed & Self-Financed
   if (/deemed/i.test(q) || (/self\s*-?\s*financ/i.test(q) && !/amu/i.test(q))) {
@@ -213,15 +213,6 @@ function cleanCollegeName(name) {
   }
   
   return cleaned;
-}
-
-// Normalize quota strings (fix line-break artifacts from PDF extraction)
-function normalizeQuota(quota) {
-  if (!quota) return 'UNKNOWN';
-  return quota
-    .replace(/\r?\n/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim() || 'UNKNOWN';
 }
 
 function transform() {

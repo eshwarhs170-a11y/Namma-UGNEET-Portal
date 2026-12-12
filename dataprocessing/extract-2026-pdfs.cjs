@@ -4,8 +4,8 @@ const pdfParse = require('pdf-parse');
 
 const OUT_DIR = path.join(__dirname, '2026');
 const SEARCH_DIRS = [
+  // Only year-specific PDFs — the kea-pdfs root contains the 2025 sets.
   path.join(__dirname, '..', 'kea-pdfs', '2026'),
-  path.join(__dirname, '..', 'kea-pdfs'),
   OUT_DIR
 ];
 
@@ -29,10 +29,12 @@ function identifyTarget(fileName) {
                : null;
   if (!stream) return null;
 
-  const round = name.includes('stray') ? 'stray'
-              : name.includes('mop') || name.includes('r3') || name.includes('round3') || name.includes('round_3') || name.includes('round 3') || name.includes('3') ? 'r3'
-              : name.includes('r2') || name.includes('round2') || name.includes('round_2') || name.includes('round 2') || name.includes('2') ? 'r2'
-              : name.includes('r1') || name.includes('round1') || name.includes('round_1') || name.includes('round 1') || name.includes('1') ? 'r1'
+  // Require explicit round markers; a bare digit in a filename (e.g. 2026)
+  // must never decide the round.
+  const round = /stray/i.test(name) ? 'stray'
+              : /mop|r3|round\s*3/i.test(name) ? 'r3'
+              : /r2|round\s*2/i.test(name) ? 'r2'
+              : /r1|round\s*1/i.test(name) ? 'r1'
               : null;
   if (!round) return null;
 

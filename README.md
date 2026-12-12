@@ -38,7 +38,7 @@ All cutoff data is compiled directly from official KEA and MCC allotment publica
 - **Smart College Search**: Typeahead search prioritized by college name prefix and code matching.
 - **Cutoff Trends**: Sparkline visualizations comparing cutoffs across rounds and years.
 - **Option Entry Practice List**: Drag-to-reorder list builder with PDF and WhatsApp export.
-- **Responsive & PWA**: Mobile-first design, fast loading, offline capability, and home-screen installable.
+- **Responsive & PWA**: Mobile-first design, fast loading, home-screen installable.
 - **Theme Support**: Seamless Dark Mode and Light Mode support.
 
 ---
@@ -95,14 +95,14 @@ namma-ugneet/
 
 ### Prerequisites
 
-- Node.js 18 or higher
+- Node.js 20.19+ (or 22.12+) — required by Vite 8
 - npm 9 or higher
 
 ### Installation and Local Run
 
 ```bash
 git clone https://github.com/eshwarhs170-a11y/Namma-UGNEET-Portal.git
-cd namma-ugneet
+cd Namma-UGNEET-Portal
 npm install
 npm run dev
 ```

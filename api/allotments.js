@@ -83,6 +83,7 @@ export default async function handler(req, res) {
   } else {
     res.setHeader('Access-Control-Allow-Origin', 'https://namma-ugneet-portal.vercel.app');
   }
+  res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
@@ -95,7 +96,7 @@ export default async function handler(req, res) {
   }
 
   // Rate limiting
-  const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown';
+  const clientIp = req.headers['x-forwarded-for']?.split(',')?.pop()?.trim() || req.socket?.remoteAddress || 'unknown';
   if (isRateLimited(clientIp)) {
     return res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' });
   }

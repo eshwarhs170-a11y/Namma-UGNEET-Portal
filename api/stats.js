@@ -23,6 +23,7 @@ export default async function handler(req, res) {
   } else {
     res.setHeader('Access-Control-Allow-Origin', 'https://namma-ugneet-portal.vercel.app');
   }
+  res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 

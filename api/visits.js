@@ -42,6 +42,7 @@ export default async function handler(req, res) {
   } else {
     res.setHeader('Access-Control-Allow-Origin', 'https://namma-ugneet-portal.vercel.app');
   }
+  res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   res.setHeader('Cache-Control', 'no-store');
@@ -54,7 +55,7 @@ export default async function handler(req, res) {
     const { db } = await connectToDatabase();
     const visitsCollection = db.collection('visits');
 
-    const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown';
+    const clientIp = req.headers['x-forwarded-for']?.split(',')?.pop()?.trim() || req.socket?.remoteAddress || 'unknown';
     const today = getTodayStr();
 
     if (req.method === 'POST') {

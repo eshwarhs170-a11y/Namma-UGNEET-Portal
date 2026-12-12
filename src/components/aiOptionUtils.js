@@ -36,7 +36,8 @@ export function getEligibleCategories(userCategory, dataset = 'KEA') {
 
   // KEA Category Expansion
   eligible.add('GM');
-  eligible.add('GMP');
+  // GMP is a PWD-specific seat — only offer it to candidates who selected a PH category.
+  if (catUpper.includes('PH')) eligible.add('GMP');
   eligible.add('OPN');
   eligible.add(cat);
   eligible.add(catUpper);
@@ -65,8 +66,6 @@ export function getEligibleCategories(userCategory, dataset = 'KEA') {
     eligible.add('GMPH');
     const base = catUpper.slice(0, -1);
     eligible.add(base);
-    if (base.endsWith('R')) eligible.add('GMRH');
-    if (base.endsWith('K')) eligible.add('GMKH');
   }
 
   // General quota of category
@@ -140,4 +139,15 @@ export const BUDGET_OPTIONS_BY_STREAM = {
     { value: 150000, label: 'Up to ₹1.5 Lakh / yr (Govt Quota in Private AYUSH)' },
     { value: 65000, label: 'Up to ₹65,000 / yr (Government AYUSH Colleges Only)' },
   ],
+};
+
+// One stable id for an option entry, shared by the dashboard and the AI planner.
+export const makeOptionId = (item) =>
+  `${item.year}-${item.stream}-${item.round}-${item.serialNo}-${item.collegeCode}-${item.rank}-${item.category}`;
+
+// Fee ceilings used by the "college type" questionnaire, per stream.
+export const GOVT_FEE_LIMITS = {
+  MEDICAL: { GOVT_ONLY: 75000, GOVT_PVT_GOVT_FEE: 165000 },
+  DENTAL: { GOVT_ONLY: 75000, GOVT_PVT_GOVT_FEE: 125000 },
+  AYUSH: { GOVT_ONLY: 65000, GOVT_PVT_GOVT_FEE: 150000 },
 };

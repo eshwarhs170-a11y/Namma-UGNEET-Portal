@@ -654,7 +654,6 @@ export default function Dashboard() {
   const [dropdownStats, setDropdownStats] = useState({ years: [], streams: [], categories: [], rounds: [], quotas: [] });
   const [apiData, setApiData] = useState([]);
   const [apiTotal, setApiTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
   const [explorePage, setExplorePage] = useState(1);
   const [predictedData, setPredictedData] = useState([]);
   const [predictedLoading, setPredictedLoading] = useState(false);
@@ -1074,7 +1073,7 @@ export default function Dashboard() {
     const params = new URLSearchParams({
       dataset: dataSource,
       page: explorePage,
-      limit: 50,
+      limit: 8000,
       sort: sortConfig.key,
       order: sortConfig.direction,
     });
@@ -1102,9 +1101,8 @@ export default function Dashboard() {
              });
            }
          }
-         setApiData(d.data || []);
+         setApiData(prev => explorePage === 1 ? (d.data || []) : [...prev, ...(d.data || [])]);
          setApiTotal(d.total || 0);
-          setTotalPages(d.totalPages || 1);
          setExploreLoading(false);
       }).catch(err => {
          if (err.name === 'AbortError') return;
@@ -3197,13 +3195,17 @@ export default function Dashboard() {
               </div>
               <div className="show-more-wrap" style={{ marginTop: '16px', textAlign: 'center' }}>
                 <p className="truncate-note">
-                  Showing {apiTotal === 0 ? 0 : (explorePage - 1) * 50 + 1}–{Math.min(explorePage * 50, apiTotal).toLocaleString('en-IN')} of {apiTotal.toLocaleString('en-IN')} records — {exploreColleges.length} unique colleges on this page.
+                  Loaded {filteredDashboardData.length.toLocaleString('en-IN')} of {apiTotal.toLocaleString('en-IN')} records — showing {exploreColleges.length} unique colleges.
                 </p>
-                {totalPages > 1 && (
-                  <div className="pagination-controls" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 10 }}>
-                    <button className="ai-btn-secondary" disabled={explorePage <= 1} onClick={() => setExplorePage(p => Math.max(1, p - 1))}>← Previous</button>
-                    <span>Page {explorePage} of {Math.max(1, totalPages)}</span>
-                    <button className="ai-btn-secondary" disabled={explorePage >= totalPages} onClick={() => setExplorePage(p => Math.min(totalPages, p + 1))}>Next →</button>
+                {filteredDashboardData.length < apiTotal && (
+                  <div className="pagination-controls" style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}>
+                    <button
+                      className="ai-btn-secondary"
+                      disabled={exploreLoading}
+                      onClick={() => setExplorePage(p => p + 1)}
+                    >
+                      {exploreLoading ? 'Loading...' : `Load More (${(apiTotal - filteredDashboardData.length).toLocaleString('en-IN')} remaining)`}
+                    </button>
                   </div>
                 )}
               </div>
